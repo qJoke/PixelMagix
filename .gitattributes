@@ -1,0 +1,4 @@
+# Cloudflare reads these files line by line, so they keep LF line endings on Windows too.
+.assetsignore text eol=lf
+_headers text eol=lf
+_redirects text eol=lf

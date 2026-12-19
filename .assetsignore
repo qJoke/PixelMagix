@@ -1,0 +1,35 @@
+# Which files of this folder Cloudflare publishes. The first rule holds everything back; only what is listed
+# after it leaves the folder, so tests, plans and originals never reach the site.
+# tests/hosting.test.mjs checks this list.
+/*
+
+!/index.html
+!/politica-de-confidentialitate.html
+!/404.html
+!/style.css
+!/script.js
+!/js/
+!/img/
+!/fonts/
+!/video/
+!/favicon.ico
+!/apple-touch-icon.png
+!/robots.txt
+!/sitemap.xml
+
+# From the old site. The pages no longer use them; old links still may.
+!/Pixel Magix.webp
+!/amazon2.webp
+!/apple.webp
+!/background.webp
+!/background2.webp
+!/background3.webp
+!/bmc logo.png
+!/fluid-cursor.js
+!/hot-player.png
+!/lg.webp
+!/og-image.jpg
+!/samsung.webp
+!/windows.webp
+!/xcloud mobile logo.webp
+!/xcloudtv logo.webp

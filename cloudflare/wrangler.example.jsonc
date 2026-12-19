@@ -3,10 +3,20 @@
   "main": "geo-worker.mjs",
   "compatibility_date": "2026-04-27",
   "workers_dev": false,
+  "preview_urls": false,
   "routes": [
     {
       "pattern": "pixelmagix.shop/*",
       "zone_name": "pixelmagix.shop"
     }
-  ]
+  ],
+  "assets": {
+    // The site is the repository's root folder. /.assetsignore lists what may be published from it.
+    "directory": "..",
+    "binding": "ASSETS",
+    "html_handling": "auto-trailing-slash",
+    "not_found_handling": "404-page",
+    // Every other file is sent without the Worker, so the pages do not depend on its daily request limit.
+    "run_worker_first": ["/geo.json", "/video/*"]
+  }
 }

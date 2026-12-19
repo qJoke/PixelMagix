@@ -1,0 +1,3 @@
+# The pages keep answering at their .html addresses: 200 means "answer here", without a redirect.
+/index.html / 200
+/politica-de-confidentialitate.html /politica-de-confidentialitate 200

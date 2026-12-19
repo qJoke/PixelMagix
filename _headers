@@ -1,0 +1,47 @@
+# Headers of the files Cloudflare sends by itself. The Worker puts the same protections on its own answers, from
+# cloudflare/security-headers.mjs; tests/hosting.test.mjs keeps the two in step.
+# A header set by two matching rules is joined with a comma, so a file may match only one Cache-Control rule.
+
+/*
+  X-Content-Type-Options: nosniff
+  X-Frame-Options: DENY
+  Referrer-Policy: strict-origin-when-cross-origin
+  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=()
+  Strict-Transport-Security: max-age=86400
+  Content-Security-Policy: default-src 'self'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; form-action 'none'; script-src 'self' https://connect.facebook.net https://www.googletagmanager.com; script-src-attr 'none'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: https://www.facebook.com https://www.googletagmanager.com https://*.google-analytics.com; connect-src 'self' https://www.facebook.com https://www.googletagmanager.com https://*.google-analytics.com https://analytics.google.com https://*.analytics.google.com; frame-src 'none'; worker-src 'none'; upgrade-insecure-requests
+
+# Pages: browsers keep them for 10 minutes. Cloudflare itself would not name the encoding.
+/
+  Cache-Control: max-age=600
+  Content-Type: text/html; charset=utf-8
+/index.html
+  Cache-Control: max-age=600
+  Content-Type: text/html; charset=utf-8
+/politica-de-confidentialitate
+  Cache-Control: max-age=600
+  Content-Type: text/html; charset=utf-8
+/politica-de-confidentialitate.html
+  Cache-Control: max-age=600
+  Content-Type: text/html; charset=utf-8
+/sitemap.xml
+  Cache-Control: max-age=600
+
+# The files the pages use: 4 hours.
+/style.css
+  Cache-Control: max-age=14400
+/script.js
+  Cache-Control: max-age=14400
+/js/*
+  Cache-Control: max-age=14400
+/img/*
+  Cache-Control: max-age=14400
+/fonts/*
+  Cache-Control: max-age=14400
+/video/*
+  Cache-Control: max-age=14400
+/favicon.ico
+  Cache-Control: max-age=14400
+/apple-touch-icon.png
+  Cache-Control: max-age=14400
+/robots.txt
+  Cache-Control: max-age=14400

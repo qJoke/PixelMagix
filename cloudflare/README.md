@@ -1,9 +1,75 @@
-# Cloudflare site security and geo endpoint
+# Cloudflare: hosting, security headers and the country endpoint
 
-`geo-worker.mjs` keeps the existing country endpoint and wraps the GitHub Pages
-origin with HTTPS redirects and response headers. The worker name stays
-`pixelmagix-geo` to update the existing deployment instead of creating another.
-Editing the files does not update the public site until Wrangler is deployed.
+Cloudflare serves https://pixelmagix.shop straight from the files of this repository (Workers static assets).
+GitHub keeps the code. Editing or pushing files does not change the public site until they are published
+(see "Publishing a change").
+
+## How the site is served
+
+| File | What it decides |
+| --- | --- |
+| `/.assetsignore` | Which files are published. Everything is held back unless it is listed. |
+| `/_headers` | The protections and the browser caching of the files Cloudflare sends by itself. |
+| `/_redirects` | Keeps the pages answering at their `.html` addresses. |
+| `cloudflare/wrangler.jsonc` | The Worker `pixelmagix-geo`: its route (`pixelmagix.shop/*`) and the folder it publishes. `wrangler.example.jsonc` is a copy of it. |
+| `cloudflare/geo-worker.mjs` | What plain files cannot do: `/geo.json`, and byte ranges for the clips in `/video/`. |
+| `cloudflare/security-headers.mjs` | The protections the Worker puts on its own answers. `/_headers` must say the same. |
+| `cloudflare/www-worker.mjs`, `cloudflare/wrangler.www.jsonc` | The Worker `pixelmagix-www`: every `www.pixelmagix.shop` address moves to the same one on the main domain (301). |
+
+`tests/hosting.test.mjs` checks these files against each other and against the repository. A new file in the root
+folder must be listed in `.assetsignore`; a new page also needs its lines in `_headers` and `_redirects`.
+
+- **The files do not need the Worker.** Requests for them are free and unlimited. Only `/geo.json` and `/video/*`
+  count towards the free plan's 100,000 Worker requests a day; beyond that those two answer an error, the prices
+  stay in euro and the TV keeps its pictures.
+- **Byte ranges.** Cloudflare sends static files whole, and Safari plays a clip only from a server that answers
+  ranges, so the Worker cuts them.
+- **What Cloudflare still adds.** The managed block of `robots.txt` (the AI crawlers) is put in front of the
+  repository's own lines. The e-mail address is no longer hidden from robots: that worked only on pages fetched
+  from another server.
+- **HTTP to HTTPS** is done by the zone setting **Always Use HTTPS**, which must stay on: the Worker's own redirect
+  covers only the two addresses above.
+- **DNS.** The records of the apex and `www` must stay proxied (orange cloud), because the Workers sit on routes.
+  Where they point no longer matters to visitors: Cloudflare answers every address itself.
+
+## Publishing a change
+
+From a clean copy of the commit, so that neither unfinished work nor Windows line endings get out
+(`git -c core.autocrlf=false archive HEAD`, unpacked into an empty folder):
+
+1. `node --test tests/*.test.mjs` in the repository: everything passes.
+2. `npx wrangler whoami` and `npx wrangler deployments list --config cloudflare/wrangler.jsonc`: the account must
+   already hold `pixelmagix-geo`. A deploy from another account would create a second Worker without a route.
+3. `npx wrangler deploy --config cloudflare/wrangler.jsonc`. The `www` Worker changes only with its own files:
+   `npx wrangler deploy --config cloudflare/wrangler.www.jsonc`.
+
+To look at a version before the visitors do: `wrangler versions upload`, then
+`wrangler versions deploy <live version>@100% <new version>@0%`. Requests carrying the header
+`Cloudflare-Workers-Version-Overrides: pixelmagix-geo="<new version>"` get the new one, everybody else the live one.
+Give a new deployment half a minute before checking it: until then some servers still answer with the previous one.
+Then `wrangler versions deploy <new version>@100%`.
+
+To go back: `wrangler rollback <version> --config cloudflare/wrangler.jsonc`. A version carries its files with it.
+
+To try the site on Cloudflare's own engine without an account: `npx wrangler dev`, with the configuration outside
+the folder it serves (its temporary files would otherwise restart it in a loop).
+
+## Deployment status (2026-12-19)
+
+- GitHub's certificate for the domain expired on 2026-12-09 at 17:47 UTC. The zone was on Full (strict), so visitors
+  got error 526 until the owner set SSL/TLS to **Full** on 2026-12-19.
+- The files moved to Cloudflare the same day, at 17:05 UTC:
+  - `pixelmagix-geo`, version `b4e6259a-82db-4e9e-803f-8e4fd1ca50d2`, with the 78 files of the site;
+  - `pixelmagix-www`, version `6c364a4b-539d-4084-ae48-6d2e46781226`, on `www.pixelmagix.shop/*`.
+- Checked on the real domain at 0% of the visitors, then live: every file byte for byte, at the same addresses as
+  before; the protections on every answer; internal files not served; byte ranges for the four clips; compression;
+  the http and `www` redirects; Cloudflare's block still in `robots.txt`. In a browser: no error, the clips play,
+  nothing asked from Meta or Google before consent, both tags asked for after it, no CSP violation.
+  The first byte of the home page came in 16 ms instead of 56 (median, same computer).
+- The way back, while GitHub Pages is still on: `wrangler rollback 15f46bab-5797-4a45-b80f-5b2949bbe4e0 --name
+  pixelmagix-geo` takes the pages from GitHub again. SSL/TLS must be on Full then, not Full (strict), because
+  GitHub's certificate is still the expired one. `pixelmagix-www` can stay.
+- Open: GitHub Pages can be turned off once the new hosting has proved itself.
 
 ## Deployment status (2026-11-17)
 
@@ -21,9 +87,8 @@ Editing the files does not update the public site until Wrangler is deployed.
   to `https://pixelmagix.shop`; CSP, HSTS, nosniff, frame, referrer and permissions headers are present.
   In a browser: no console error and nothing blocked on a plain visit, nothing asked from Meta or Google
   before consent, both tags asked for after "Accept tot", no CSP violation.
-- Open: GitHub's certificate for the domain expires on **2026-12-09** and its ACME state is `bad_authz`.
-  The renewal described under "Origin certificate provisioned" has to be repeated before that date (or the
-  files moved off GitHub Pages); with Full (strict) the site would answer 526 after it.
+- GitHub's certificate for the domain was due to expire on **2026-12-09**, with the ACME state `bad_authz`.
+  It did: see the status of 2026-12-19.
 
 ## Deployment status (2026-09-10)
 
@@ -96,123 +161,57 @@ activating Full (strict). Authoritative DNS, public HTTPS responses, Worker
 headers and the geo endpoint were verified after that restoration. The final
 Pages build `34516295691` for commit `784416a` completed successfully.
 
-## Route and origin
+## Behavior of the Worker
 
-Both Wrangler configs now propose the exact apex route:
-
-```text
-pixelmagix.shop/*
-```
-
-This replaces the former `pixelmagix.shop/geo.json` route. GitHub Pages remains
-the origin, its DNS records stay proxied through Cloudflare, and `CNAME` stays
-unchanged. Use a **Worker Route**, not a Worker Custom Domain: the wrapper needs
-the existing origin behind the route. All origin bodies are streamed unchanged;
-status codes, redirects, cache directives and validators are retained.
-
-The worker accepts only `pixelmagix.shop`. The `www` hostname remains outside
-the Worker route. Its initial 403 was resolved by the owner's DNS correction;
-GitHub Pages now redirects it to the canonical apex.
-
-## Behavior
-
-- HTTP requests receive a 308 redirect to the same path/query on HTTPS.
+- It accepts only `pixelmagix.shop`; any other host gets a 404 without a redirect.
 - `/geo.json` uses only trusted `request.cf.country` and returns `{ "country": "GB" }`
   or another two-letter country, with invalid/missing metadata returning `null`.
   GBP remains limited to GB in the browser; other countries/failures retain EUR.
 - Geo accepts GET and HEAD, returns no response body for HEAD, rejects other
   methods with 405, and remains `Cache-Control: no-store`. It never returns IP,
   city or other location details. No cross-origin API access is added.
-- Origin responses get missing `X-Content-Type-Options: nosniff`,
-  `X-Frame-Options: DENY`, `Referrer-Policy: strict-origin-when-cross-origin`, and
-  `Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=()`.
-  Existing origin headers are preserved if already set.
-- HSTS starts at `max-age=86400` (one day) on the apex; stronger origin HSTS is
-  preserved. `includeSubDomains` and `preload` are not added. Reassess a longer
-  duration only after successful production verification.
-- HTML responses additionally receive a Content Security Policy. A future
-  origin CSP is retained too; browsers enforce both policies.
-- Origin network failures produce a generic non-cacheable 502 response without
-  upstream error details. This does not change Cloudflare's account-level
-  availability limits or Worker failure-mode settings.
+- `/video/*`: one byte range per request is answered with 206, a range past the end with 416; everything else gets
+  the whole file. A browser resuming an older copy (`If-Range`) gets the whole file too.
+- Its answers carry `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`,
+  `Referrer-Policy: strict-origin-when-cross-origin`,
+  `Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=()` and HSTS, without doubling what
+  `/_headers` has already set.
+- HSTS starts at `max-age=86400` (one day) on the apex. `includeSubDomains` and `preload` are not added.
+  Reassess a longer duration only after successful production verification.
+- Internal failures produce a generic non-cacheable 502 response without details.
 
-## Content Security Policy compatibility
+## Content Security Policy
 
-The Worker holds two policies (`geo-worker.mjs`):
+One policy, in `security-headers.mjs` and, word for word, in `/_headers`:
 
-- `finalContentSecurityPolicy`, for the new site:
-  - its own files only, plus Meta Pixel and Google Analytics 4;
-  - the trackers are loaded by `js/trackers.js`, and only after the visitor's consent;
-  - `script-src` adds `https://connect.facebook.net` and `https://www.googletagmanager.com`;
-  - `img-src` adds `https://www.facebook.com`, `https://www.googletagmanager.com` and
-    `https://*.google-analytics.com`;
-  - `connect-src` adds those three hosts plus `https://analytics.google.com` and
-    `https://*.analytics.google.com`;
-  - fonts are self-hosted (`font-src 'self'`);
-  - frames are refused (`frame-src 'none'`).
-- `transitionContentSecurityPolicy`: the final policy plus every host the old site still uses (AOS,
-  EmailJS, intl-tel-input, Font Awesome, Google Fonts, TMDB posters, YouTube trailers). The tests check
-  that it covers, source by source, both the policy deployed today and the final one.
+- the site's own files only, plus Meta Pixel and Google Analytics 4;
+- the trackers are loaded by `js/trackers.js`, and only after the visitor's consent;
+- `script-src` adds `https://connect.facebook.net` and `https://www.googletagmanager.com`;
+- `img-src` adds `https://www.facebook.com`, `https://www.googletagmanager.com` and
+  `https://*.google-analytics.com`;
+- `connect-src` adds those three hosts plus `https://analytics.google.com` and
+  `https://*.analytics.google.com`;
+- fonts are self-hosted (`font-src 'self'`);
+- frames are refused (`frame-src 'none'`).
 
-`CSP_STAGE` picks the one the Worker sends. It is `'final'` since the new site went live (17 Nov 2026).
-
-**How the switch was made, and how to go back:**
-
-1. The Worker was deployed with `transition`, which serves both sites.
-2. The new site was pushed to `main` and checked live: no CSP violation, the banner, nothing asked from
-   Meta or Google before consent and both tags asked for after it.
-3. `CSP_STAGE` was set to `'final'` (with its test) and the Worker deployed again.
-
-To roll back to the old site: set `CSP_STAGE = 'transition'` (and its test), deploy the Worker, then revert
-the site commit on `main`. In that order, so the old page never meets the final policy.
-
-Inline JavaScript and JavaScript URLs stay blocked in both policies (`script-src` has no `'unsafe-*'`,
+Inline JavaScript and JavaScript URLs stay blocked (`script-src` has no `'unsafe-*'`,
 `script-src-attr 'none'`). The tracker snippets are module code, not inline scripts. Inline CSS stays
-allowed. Native form submissions stay blocked (`form-action 'none'`). Same-origin Cloudflare email
-obfuscation scripts remain allowed by `'self'`.
-
-The local preview (`node tests/preview.mjs [port]`) serves the site through `handleRequest` with the
-final policy, the strictest. Whatever works there also works under the transition policy.
+allowed. Native form submissions stay blocked (`form-action 'none'`).
 
 ## Local checks
 
 From the repository root, run:
 
 ```powershell
-node --test tests/security-worker.test.mjs
+node --test tests/*.test.mjs
 ```
 
-Tests cover HTTPS redirects, host validation, country metadata and spoofed
-inputs, GET/HEAD/405 behavior, HTML/asset forwarding, cache headers, existing
-policies, conditional responses, and redacted failures. They mock origin fetches
-and do not contact or deploy to Cloudflare. A static Python preview alone cannot
-verify response headers; test through a local Worker-compatible preview too.
+`tests/security-worker.test.mjs` covers the Worker: HTTPS redirects, host validation, country metadata and spoofed
+inputs, GET/HEAD/405 behavior, byte ranges, conditional responses and redacted failures.
+`tests/hosting.test.mjs` covers what is published, with which headers and at which addresses. They do not contact
+or deploy to Cloudflare.
 
-## Rollout and redeployment
-
-1. Review/deploy the corresponding static HTML/JavaScript changes first and
-   confirm that CDN integrity checks pass, poster fallbacks work, and there are
-   no inline executable handlers left. Keep the previous site/worker revision
-   available for rollback.
-2. Confirm the apex has a valid edge/origin certificate and the zone uses
-   **Full (strict)** TLS. Keep proxied GitHub Pages DNS and the existing `CNAME`.
-   Review current Worker routes, plan limits and failure mode: the new route
-   invokes the Worker for all apex requests. Cloudflare Transform Rules may be
-   preferable if the account's Worker quota is unsuitable.
-3. Deploy the reviewed existing worker with the changed `pixelmagix.shop/*`
-   route. Verify the effective route list has no obsolete, more-specific route
-   overriding the intended behavior. Do not deploy this configuration as a
-   Custom Domain or expand it to unrelated hostnames.
-4. Enable Cloudflare **Always Use HTTPS** for the intended zone/host scope as
-   an edge safeguard; verify it does not conflict with existing redirect rules.
-   This is an account change, separate from the local source changes.
-5. Check HTTP-to-HTTPS for `/`, the privacy page and assets; check GET and HEAD on
-   `/geo.json`; verify a GB request still shows GBP and a non-GB request EUR.
-   Confirm CSP/HSTS/nosniff/frame/referrer/permissions headers are present on
-   the final HTML responses and no CSP violations affect the desktop/mobile UI.
-6. Check contact validation, phone country picker, newsletter, WhatsApp,
-   trailers and privacy navigation. Do not claim mail delivery was verified
-   unless a separately authorized real delivery succeeds.
+The local preview (`node tests/preview.mjs [port]`) serves the site through the Worker's code, with the same policy.
 
 ## Audit findings and account checks (2026-09-10)
 
@@ -240,7 +239,7 @@ above records the subsequent production work. No real form deliveries or
 binary-download/signature tests were performed.
 
 References: [Cloudflare Worker Routes](https://developers.cloudflare.com/workers/configuration/routing/routes/),
-[Cloudflare origin proxy example](https://developers.cloudflare.com/workers/examples/modify-response/),
+[Cloudflare static assets](https://developers.cloudflare.com/workers/static-assets/),
 [MDN Content Security Policy](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Content-Security-Policy),
 [EmailJS abuse controls](https://www.emailjs.com/docs/faq/does-emailjs-expose-my-account-to-spam/),
 [EmailJS SDK options](https://www.emailjs.com/docs/sdk/options/).

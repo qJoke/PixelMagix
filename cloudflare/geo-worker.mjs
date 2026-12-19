@@ -1,73 +1,8 @@
-// Content Security Policy for the HTML pages. Keep it in sync with what index.html and js/ load.
-// The new site loads its own files, plus Meta Pixel and Google Analytics 4 (js/trackers.js), and those only
-// after the visitor's consent. Inline styles stay allowed; inline or injected scripts never are.
-const META_SCRIPT = 'https://connect.facebook.net';
-const META_EVENTS = 'https://www.facebook.com';
-const GOOGLE_TAG = 'https://www.googletagmanager.com';
-const GA_COLLECT = 'https://*.google-analytics.com';
+// Cloudflare sends the site's files by itself, and the 404 page for wrong addresses (static assets: see
+// wrangler.jsonc, /.assetsignore, /_headers and /_redirects). This Worker answers only what plain files cannot:
+// the visitor's country and byte ranges for the TV clips.
 
-const sitePolicy = [
-    ['default-src', ["'self'"]],
-    ['base-uri', ["'none'"]],
-    ['object-src', ["'none'"]],
-    ['frame-ancestors', ["'none'"]],
-    ['form-action', ["'none'"]],
-    ['script-src', ["'self'", META_SCRIPT, GOOGLE_TAG]],
-    ['script-src-attr', ["'none'"]],
-    ['style-src', ["'self'", "'unsafe-inline'"]],
-    ['font-src', ["'self'"]],
-    ['img-src', ["'self'", 'data:', META_EVENTS, GOOGLE_TAG, GA_COLLECT]],
-    ['connect-src', ["'self'", META_EVENTS, GOOGLE_TAG, GA_COLLECT, 'https://analytics.google.com', 'https://*.analytics.google.com']],
-    ['frame-src', ["'none'"]],
-    ['worker-src', ["'none'"]],
-    ['upgrade-insecure-requests', []]
-];
-
-// What the old site (live until 17 Nov 2026) loaded from other hosts: AOS, EmailJS, intl-tel-input,
-// Font Awesome, Google Fonts, posters and trailers. Only the transition policy uses them; remove the list
-// once a rollback to the old site is no longer wanted.
-const legacySources = {
-    'script-src': [
-        'https://cdn.jsdelivr.net/npm/aos@2.3.1/dist/aos.js',
-        'https://cdn.jsdelivr.net/npm/@emailjs/browser@4.4.1/dist/email.min.js',
-        'https://cdn.jsdelivr.net/npm/intl-tel-input@25.12.4/build/js/intlTelInput.min.js',
-        'https://cdn.jsdelivr.net/npm/intl-tel-input@25.12.4/build/js/utils.js'
-    ],
-    'style-src': [
-        'https://fonts.googleapis.com',
-        'https://cdn.jsdelivr.net/npm/aos@2.3.1/dist/aos.css',
-        'https://cdn.jsdelivr.net/npm/intl-tel-input@25.12.4/build/css/intlTelInput.css',
-        'https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css'
-    ],
-    'font-src': ['https://fonts.gstatic.com', 'https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/webfonts/'],
-    'img-src': ['https://image.tmdb.org', 'https://images.unsplash.com', 'https://upload.wikimedia.org', 'https://cdn.jsdelivr.net/npm/intl-tel-input@25.12.4/build/img/'],
-    'connect-src': ['https://api.emailjs.com'],
-    'frame-src': ['https://www.youtube.com']
-};
-
-const serialize = policy => policy.map(([name, sources]) => [name, ...sources].join(' ')).join('; ');
-// 'none' must stand alone, so it gives way when the old site adds a source to the same directive.
-const withLegacy = policy => policy.map(([name, sources]) => {
-    const extra = legacySources[name] ?? [];
-    return [name, extra.length ? [...sources.filter(source => source !== "'none'"), ...extra] : sources];
-});
-
-export const finalContentSecurityPolicy = serialize(sitePolicy);
-export const transitionContentSecurityPolicy = serialize(withLegacy(sitePolicy));
-
-// The new site has been live since 17 Nov 2026, so the Worker sends the final policy. 'transition' (the final
-// policy plus the hosts the old site loaded) stays only so that a rollback to the old site is one word away.
-export const CSP_STAGE = 'final';
-export const pageContentSecurityPolicy = CSP_STAGE === 'final' ? finalContentSecurityPolicy : transitionContentSecurityPolicy;
-
-const securityHeaders = {
-    'x-content-type-options': 'nosniff',
-    'x-frame-options': 'DENY',
-    'referrer-policy': 'strict-origin-when-cross-origin',
-    'permissions-policy': 'camera=(), microphone=(), geolocation=(), payment=(), usb=()',
-    // Start with one day on the verified HTTPS apex. No subdomain/preload claim.
-    'strict-transport-security': 'max-age=86400'
-};
+import { contentSecurityPolicy, securityHeaders } from './security-headers.mjs';
 
 const jsonHeaders = {
     ...securityHeaders,
@@ -83,11 +18,42 @@ function localResponse(request, body, status = 200, extraHeaders = {}) {
     });
 }
 
-// `contentSecurityPolicy` is for the local preview (tests/preview.mjs), which checks the strictest policy.
-export async function handleRequest(request, fetchOrigin = globalThis.fetch, { contentSecurityPolicy = pageContentSecurityPolicy } = {}) {
+// Cloudflare answers every request for a file with the whole file, while Safari plays a clip only from a server
+// that answers byte ranges. The clips are small (under 400 KB), so the range is cut here from the whole file.
+async function sendFile(request, file, headers) {
+    const { status, statusText } = file;
+    if (status !== 200) return new Response(file.body, { status, statusText, headers });
+
+    headers.set('accept-ranges', 'bytes');
+    const [, first = '', last = ''] = /^bytes=(\d*)-(\d*)$/.exec(request.headers.get('range') ?? '') ?? [];
+    const backwards = first && last && Number(last) < Number(first);
+    // If-Range: a browser continuing an older copy gets the whole file. A weak ETag never proves it is the same.
+    const copy = request.headers.get('if-range');
+    const changed = copy !== null && (copy !== headers.get('etag') || copy.startsWith('W/'));
+    if (request.method !== 'GET' || !(first || last) || backwards || changed) {
+        return new Response(file.body, { status, statusText, headers });
+    }
+
+    const bytes = await file.arrayBuffer();
+    const size = bytes.byteLength;
+    // "bytes=100-" asks for everything from byte 100 on, "bytes=-100" for the last 100 bytes.
+    const start = first ? Number(first) : Math.max(size - Number(last), 0);
+    const end = first && last ? Math.min(Number(last), size - 1) : size - 1;
+    if (start > end) {
+        headers.set('content-range', `bytes */${size}`);
+        headers.delete('content-length');
+        return new Response(null, { status: 416, headers });
+    }
+    headers.set('content-range', `bytes ${start}-${end}/${size}`);
+    headers.set('content-length', String(end - start + 1));
+    return new Response(bytes.slice(start, end + 1), { status: 206, headers });
+}
+
+// `fetchFile` answers a request with one of the site's files (or the 404 page).
+export async function handleRequest(request, fetchFile) {
     const url = new URL(request.url);
 
-    // This is an origin wrapper for the configured apex, never an open proxy.
+    // Only the site's own domain is answered.
     if (url.hostname !== 'pixelmagix.shop') {
         return localResponse(request, { error: 'Not found' }, 404);
     }
@@ -112,32 +78,24 @@ export async function handleRequest(request, fetchOrigin = globalThis.fetch, { c
     }
 
     try {
-        // A routed Worker can fetch its existing GitHub Pages origin directly.
-        // Preserve redirect responses instead of following a different origin.
-        const originResponse = await fetchOrigin(new Request(request, { redirect: 'manual' }));
-        const headers = new Headers(originResponse.headers);
+        // Redirects are passed on to the browser, not followed here.
+        const file = await fetchFile(new Request(request, { redirect: 'manual' }));
+        const headers = new Headers(file.headers);
         for (const [name, value] of Object.entries(securityHeaders)) {
             if (!headers.has(name)) headers.set(name, value);
         }
-        const contentType = headers.get('content-type') || '';
-        if (/^(text\/html|application\/xhtml\+xml)(?:;|$)/i.test(contentType)) {
-            // A future origin policy is retained; browsers enforce both policies.
-            headers.append('content-security-policy', contentSecurityPolicy);
-        }
+        const isPage = /^(text\/html|application\/xhtml\+xml)(?:;|$)/i.test(headers.get('content-type') || '');
+        if (isPage && !headers.has('content-security-policy')) headers.set('content-security-policy', contentSecurityPolicy);
 
-        return new Response(originResponse.body, {
-            status: originResponse.status,
-            statusText: originResponse.statusText,
-            headers
-        });
+        return await sendFile(request, file, headers);
     } catch {
-        // Never return origin errors, request headers or form data to the client.
+        // Never return internal errors, request headers or form data to the client.
         return localResponse(request, { error: 'Temporarily unavailable' }, 502);
     }
 }
 
 export default {
-    async fetch(request) {
-        return handleRequest(request);
+    async fetch(request, env) {
+        return handleRequest(request, file => env.ASSETS.fetch(file));
     }
 };
