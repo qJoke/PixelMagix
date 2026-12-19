@@ -1,7 +1,7 @@
 # Cloudflare: hosting, security headers and the country endpoint
 
 Cloudflare serves https://pixelmagix.shop straight from the files of this repository (Workers static assets).
-GitHub keeps the code. Editing or pushing files does not change the public site until they are published
+GitHub keeps the code. Every push to `main` is published by Cloudflare itself, once the tests pass
 (see "Publishing a change").
 
 ## How the site is served
@@ -34,22 +34,40 @@ folder must be listed in `.assetsignore`; a new page also needs its lines in `_h
 
 ## Publishing a change
 
-From a clean copy of the commit, so that neither unfinished work nor Windows line endings get out
-(`git -c core.autocrlf=false archive HEAD`, unpacked into an empty folder):
+Push it to `main`. Cloudflare takes a fresh copy from GitHub, runs the tests, and puts the new version live only if
+they all pass; otherwise the site stays as it was. The result shows as a check on the commit, on GitHub, and in the
+dashboard, under the Worker's Deployments.
+
+| Setting (Workers & Pages → `pixelmagix-geo` → Settings → Builds) | Value |
+| --- | --- |
+| Repository and production branch | `qJoke/PixelMagix`, `main` |
+| Root directory | `/cloudflare` |
+| Build command | `node --test ../tests/*.test.mjs` |
+| Deploy command | `npx --yes wrangler@4 deploy` |
+| Preview builds | Off: a push to another branch publishes nothing. |
+
+To go back: revert the commit and push. Faster, but only until the next push: Rollback in the dashboard, or
+`wrangler rollback <version> --config cloudflare/wrangler.jsonc`. A version carries its files with it.
+
+The `www` Worker is not connected. It changes only with its own files:
+`npx wrangler deploy --config cloudflare/wrangler.www.jsonc`.
+
+### By hand
+
+Still possible, for example to look at a version before the visitors do. From a clean copy of the commit, so that
+neither unfinished work nor Windows line endings get out (`git -c core.autocrlf=false archive HEAD`, unpacked into
+an empty folder):
 
 1. `node --test tests/*.test.mjs` in the repository: everything passes.
 2. `npx wrangler whoami` and `npx wrangler deployments list --config cloudflare/wrangler.jsonc`: the account must
    already hold `pixelmagix-geo`. A deploy from another account would create a second Worker without a route.
-3. `npx wrangler deploy --config cloudflare/wrangler.jsonc`. The `www` Worker changes only with its own files:
-   `npx wrangler deploy --config cloudflare/wrangler.www.jsonc`.
+3. `npx wrangler deploy --config cloudflare/wrangler.jsonc`. The next push to `main` replaces it.
 
 To look at a version before the visitors do: `wrangler versions upload`, then
 `wrangler versions deploy <live version>@100% <new version>@0%`. Requests carrying the header
 `Cloudflare-Workers-Version-Overrides: pixelmagix-geo="<new version>"` get the new one, everybody else the live one.
 Give a new deployment half a minute before checking it: until then some servers still answer with the previous one.
 Then `wrangler versions deploy <new version>@100%`.
-
-To go back: `wrangler rollback <version> --config cloudflare/wrangler.jsonc`. A version carries its files with it.
 
 To try the site on Cloudflare's own engine without an account: `npx wrangler dev`, with the configuration outside
 the folder it serves (its temporary files would otherwise restart it in a loop).
@@ -69,6 +87,8 @@ the folder it serves (its temporary files would otherwise restart it in a loop).
 - The way back, while GitHub Pages is still on: `wrangler rollback 15f46bab-5797-4a45-b80f-5b2949bbe4e0 --name
   pixelmagix-geo` takes the pages from GitHub again. SSL/TLS must be on Full then, not Full (strict), because
   GitHub's certificate is still the expired one. `pixelmagix-www` can stay.
+- The same evening the Worker was connected to this repository, so that a push to `main` publishes the site. The
+  commit that added this line was the first one published this way.
 - Open: GitHub Pages can be turned off once the new hosting has proved itself.
 
 ## Deployment status (2026-11-17)
