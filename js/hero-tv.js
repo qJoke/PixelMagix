@@ -1,7 +1,7 @@
-// The "glass TV" in the first screen: category tabs (Sport, Știri, Filme, Copii) with the
-// pixel-dissolve transition, short live clips over the stills, and a gentle auto-rotation that stops
-// as soon as the visitor interacts.
-import { createDissolve } from './pixel-dissolve.js';
+// The "glass TV" in the first screen: category tabs (Sport, Știri, Filme, Copii) whose pictures fade
+// into each other, short live clips over the stills, and a gentle auto-rotation that stops as soon as
+// the visitor interacts.
+import { createChannelFade } from './channel-fade.js';
 import { canPlayClips, createTvClips } from './tv-clips.js';
 import { nextIndex } from './tabs.js';
 
@@ -20,8 +20,7 @@ export function initHeroTv(root) {
     const epgNext = document.querySelector('[data-tv-next]');
     const images = new Map([...root.querySelectorAll('[data-tv-image]')].map(img => [img.dataset.tvImage, img]));
     const sources = Object.fromEntries([...images].filter(([, img]) => img.dataset.tvVideo).map(([key, img]) => [key, img.dataset.tvVideo]));
-    const canvas = root.querySelector('.tv__fx');
-    const dissolve = canvas ? createDissolve(canvas) : null;
+    const fade = createChannelFade();
     const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 
     let current = Math.max(0, tabs.findIndex(tab => tab.getAttribute('aria-selected') === 'true'));
@@ -48,18 +47,17 @@ export function initHeroTv(root) {
         if (index === current) return;
         const previousTab = tabs[current];
         const tab = tabs[index];
-        const fromImg = images.get(previousTab.dataset.tab);
+        const previous = previousTab.dataset.tab;
+        const fromImg = images.get(previous);
         const toImg = images.get(tab.dataset.tab);
 
         loadDeferredImages();
-        // Paint the outgoing picture (the playing clip, when there is one) on the canvas first,
-        // then swap the real elements underneath.
-        const fromPicture = clips?.frame(previousTab.dataset.tab) || fromImg;
-        const transition = dissolve && fromPicture && toImg ? dissolve.play(fromPicture, toImg) : Promise.resolve();
-        clips?.hide(previousTab.dataset.tab);
-        fromImg?.classList.remove('is-active');
+        // A clip on screen keeps playing under the next picture until the fade ends; one that has not
+        // started yet must not start now.
+        const clip = clips?.frame(previous);
+        if (!clip) clips?.hide(previous);
+        const transition = fade([fromImg, clip].filter(Boolean), toImg);
         fromImg?.setAttribute('aria-hidden', 'true');
-        toImg?.classList.add('is-active');
         toImg?.removeAttribute('aria-hidden');
 
         previousTab.setAttribute('aria-selected', 'false');
@@ -72,8 +70,9 @@ export function initHeroTv(root) {
         if (epgNow && tab.dataset.now) epgNow.textContent = tab.dataset.now;
         if (epgNext && tab.dataset.next) epgNext.textContent = tab.dataset.next;
         current = index;
-        // Each clip starts on the same picture as its still, so it takes over once the dissolve ends.
+        // Each clip starts on the same picture as its still, so it takes over once the fade ends.
         transition.then(() => {
+            if (clip) clips.hide(previous);
             if (current === index) clips?.show(tab.dataset.tab);
         });
     };

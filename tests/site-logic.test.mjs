@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { buildWhatsAppUrl, TRIAL_MESSAGE, WHATSAPP_NUMBER } from '../js/whatsapp.js';
-import { coverRect, tileOrder } from '../js/dissolve-math.js';
 import { contrastRatio } from './helpers/contrast.mjs';
 
 test('trial link encodes Romanian diacritics', () => {
@@ -18,22 +17,6 @@ test('blank message falls back to trial text', () => {
 test('non-digits are stripped from the phone number', () => {
     assert.equal(WHATSAPP_NUMBER, '447449765468');
     assert.ok(buildWhatsAppUrl('Salut', '+44 7449 765468').startsWith('https://wa.me/447449765468?text=Salut'));
-});
-
-test('coverRect crops a 16:9 source into a 4:3 frame centrally', () => {
-    assert.deepEqual(coverRect(1600, 900, 400, 300), { sx: 200, sy: 0, sw: 1200, sh: 900 });
-});
-
-test('coverRect crops a 4:3 source into a 16:9 frame centrally', () => {
-    assert.deepEqual(coverRect(1200, 900, 1600, 900), { sx: 0, sy: 112.5, sw: 1200, sh: 675 });
-});
-
-test('tileOrder is a deterministic permutation', () => {
-    const a = tileOrder(144, 7);
-    const b = tileOrder(144, 7);
-    assert.deepEqual(a, b);
-    assert.deepEqual([...a].sort((x, y) => x - y), [...Array(144).keys()]);
-    assert.notDeepEqual(a, [...Array(144).keys()]);
 });
 
 test('contrast helper matches WCAG reference values', () => {

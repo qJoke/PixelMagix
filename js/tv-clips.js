@@ -43,7 +43,7 @@ export function createTvClips(screen, sources, { createVideo = defaultCreateVide
             video.classList.remove('is-shown');
         });
         video.src = sources[key];
-        screen.insertBefore(video, screen.querySelector('.tv__fx'));
+        screen.insertBefore(video, screen.querySelector('.tv__bug'));
         videos.set(key, video);
         return video;
     };
@@ -78,7 +78,7 @@ export function createTvClips(screen, sources, { createVideo = defaultCreateVide
             video.pause();
             video.classList.remove('is-shown');
         },
-        // The clip as a drawable picture (for the pixel dissolve), only while it is on screen.
+        // The clip's element, only while it is the picture on screen (it stays there during a change of channel).
         frame(key) {
             const video = videos.get(key);
             return video && video.classList.contains('is-shown') && video.readyState >= 2 ? video : null;

@@ -762,20 +762,23 @@ html.lg-refract .glass--refract {
 
 .tv__screen {
     position: relative;
+    isolation: isolate;
     aspect-ratio: 16 / 9;
     overflow: hidden;
     border-radius: 21px;
     background: #0b0d2b;
 }
 
-.tv__img {
+/* The pictures sit under everything else on the screen: the logo, the pause button and the title. */
+.tv__img,
+.tv__video {
     position: absolute;
     inset: 0;
+    z-index: -1;
     width: 100%;
     height: 100%;
     object-fit: cover;
     opacity: 0;
-    transition: opacity 0.25s ease;
 }
 
 .tv__img.is-active {
@@ -784,18 +787,31 @@ html.lg-refract .glass--refract {
 
 /* Live clips over the stills (js/tv-clips.js): they fade in only once actually playing. */
 .tv__video {
-    position: absolute;
-    inset: 0;
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-    opacity: 0;
-    transition: opacity 0.35s ease;
     pointer-events: none;
 }
 
 .tv__video.is-shown {
     opacity: 1;
+    transition: opacity 0.35s ease;
+}
+
+/* A change of channel (js/channel-fade.js): the next picture fades in from slightly closer and settles, over
+   the one that was on screen. That one stays whole underneath, so the screen never goes dark in between. */
+.tv__img.is-leaving,
+.tv__video.is-leaving {
+    z-index: -2;
+    opacity: 1;
+    transition: none;
+}
+
+.tv__img.is-entering {
+    animation: fade-in 0.55s ease-in-out both, picture-settle 1.1s var(--ease-out) both;
+}
+
+@keyframes picture-settle {
+    from {
+        transform: scale(1.06);
+    }
 }
 
 /* Pause for the moving picture (WCAG 2.2.2); shown only when clips can play. */
@@ -837,14 +853,6 @@ html.lg-refract .glass--refract {
 
 .tv__pause[aria-pressed='true'] .tv__play-icon {
     display: block;
-}
-
-.tv__fx {
-    position: absolute;
-    inset: 0;
-    width: 100%;
-    height: 100%;
-    pointer-events: none;
 }
 
 .tv__overlay {
@@ -2822,6 +2830,7 @@ html.lg-refract .glass--refract {
 .diaspora__media {
     position: relative;
     order: -1;
+    overflow: hidden;
 }
 
 .diaspora__img {
@@ -2847,23 +2856,57 @@ html.lg-refract .glass--refract {
     }
 }
 
-/* Photos that build up from pixels (js/materialise.js): for a moment a canvas in the card's own colour lies
-   over the photo and lifts tile by tile. */
-.photo-fx {
+/* Photos that light up (js/photo-light.js): a veil in the card's own colour lies over the photo until it is
+   decoded, then glides off to the right. Its left part, 90% of the card wide and outside it at first, is soft
+   and carries a band of light, like a screen switched on in a dark room. The veil moves and the photo settles
+   by transform alone, so nothing is repainted along the way.
+   The gradients lean, so they start at 9% to leave the veil's own left edge clear down to its lowest corner,
+   and are solid from 42%, before the card begins. */
+.photo-veil {
+    --veil: var(--bg-raised);
     position: absolute;
-    inset: 0;
-    width: 100%;
-    height: 100%;
-    color: var(--bg-raised);
+    inset: -1px -1px -1px -90%;
+    background:
+        linear-gradient(100deg, transparent 9%, rgb(134 176 255 / 0.26) 22%, transparent 36%),
+        linear-gradient(100deg,
+            transparent 9%,
+            color-mix(in srgb, var(--veil) 12%, transparent) 15%,
+            color-mix(in srgb, var(--veil) 38%, transparent) 21%,
+            color-mix(in srgb, var(--veil) 70%, transparent) 28%,
+            color-mix(in srgb, var(--veil) 93%, transparent) 35%,
+            var(--veil) 42%);
     pointer-events: none;
 }
 
-.tile--photo .photo-fx {
+.tile--photo .photo-veil {
     z-index: -2;
 }
 
-.diaspora__media .photo-fx {
-    color: #131433;
+.diaspora__media .photo-veil {
+    --veil: #1f133c;
+}
+
+/* Under the veil the photo is dark, then it brightens as the veil lifts. Bright from the start, it would show
+   as a thin line along the card's edges while the card still rises. */
+.is-veiled {
+    opacity: 0;
+}
+
+/* Both follow the card's place in the cascade (--reveal-i, js/reveal.js). */
+.photo-veil.is-lifting {
+    animation: veil-lift 1.2s cubic-bezier(0.45, 0.05, 0.25, 1) both;
+    animation-delay: calc(var(--reveal-i, 0) * 90ms);
+}
+
+.is-settling {
+    animation: fade-in 0.6s ease-in-out both, picture-settle 1.6s var(--ease-out) both;
+    animation-delay: calc(var(--reveal-i, 0) * 90ms);
+}
+
+@keyframes veil-lift {
+    to {
+        transform: translateX(100%);
+    }
 }
 
 /* ---------- Întrebări ---------- */

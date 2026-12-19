@@ -555,16 +555,26 @@ test('the pause button also stops the new endless motion', () => {
     for (const part of ['.aurora__wave', '.rotator__word']) assert.ok(selectors.includes(`.motion-paused ${part}`), part);
 });
 
-test('the photos of "Ce primești" and the diaspora card are marked to build up from pixels', () => {
+test('the photos of "Ce primești" and the diaspora card are marked to light up, under a veil in their card\'s colour', () => {
     const photos = [...sectionBlock('id="ce-primesti"').matchAll(/<img\b[^>]*class="tile__img"[^>]*>/g)].map(match => match[0]);
     assert.equal(photos.length, 3);
-    for (const tag of photos) assert.match(tag, /\sdata-materialise[\s>]/, tag);
-    // The diaspora photo gets a positioned wrapper so the canvas can lie exactly over it.
-    assert.match(sectionBlock('class="section diaspora"'), /<div class="diaspora__media">\s*<img\b[^>]*class="diaspora__img"[^>]*\sdata-materialise[\s>]/);
-    const cover = cssRules.find(rule => rule.selector === '.photo-fx');
-    assert.ok(cover, '.photo-fx rule exists');
-    assert.match(cover.body, /position:\s*absolute/);
-    assert.match(cover.body, /\scolor:/, 'the cover colour lives in CSS');
+    for (const tag of photos) assert.match(tag, /\sdata-photo-light[\s>]/, tag);
+    // The diaspora photo gets a positioned wrapper that also clips, so the veil glides off within the photo.
+    assert.match(sectionBlock('class="section diaspora"'), /<div class="diaspora__media">\s*<img\b[^>]*class="diaspora__img"[^>]*\sdata-photo-light[\s>]/);
+    const bodyOf = selector => cssRules.filter(rule => rule.selector === selector).map(rule => rule.body).join('\n');
+    assert.match(bodyOf('.diaspora__media'), /overflow:\s*hidden/);
+    assert.match(bodyOf('.photo-veil'), /position:\s*absolute/);
+    assert.match(bodyOf('.photo-veil'), /--veil:/, 'the colour lives in CSS');
+});
+
+test('pictures arrive by opacity and transform alone, never by squares or repainting', () => {
+    for (const name of ['veil-lift', 'picture-settle', 'fade-in']) {
+        const body = css.match(new RegExp(`@keyframes ${name}\\s*\\{([\\s\\S]*?)\\n\\}`))?.[1];
+        assert.ok(body, `@keyframes ${name} exists`);
+        const moved = [...body.matchAll(/([\w-]+)\s*:/g)].map(match => match[1]);
+        assert.ok(moved.length && moved.every(property => ['opacity', 'transform'].includes(property)), `${name}: ${moved}`);
+    }
+    assert.doesNotMatch(html, /<canvas\b/);
 });
 
 test('the "Ce primești" photos show people at home, and the hero TV keeps its own stills', () => {

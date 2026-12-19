@@ -4,12 +4,12 @@ import { canPlayClips, createTvClips } from '../js/tv-clips.js';
 
 // Browser doubles: a screen that records inserted nodes and a video that records calls.
 function fakeScreen() {
-    const fx = { name: 'canvas.tv__fx' };
-    const children = [{ name: 'img' }, fx];
+    const logo = { name: 'img.tv__bug' };
+    const children = [{ name: 'img' }, logo];
     return {
         children,
-        fx,
-        querySelector: selector => (selector === '.tv__fx' ? fx : null),
+        logo,
+        querySelector: selector => (selector === '.tv__bug' ? logo : null),
         insertBefore(node, reference) {
             const index = children.indexOf(reference);
             children.splice(index < 0 ? children.length : index, 0, node);
@@ -71,7 +71,7 @@ test('clips are refused with reduced motion, data saver or a slow connection', (
     for (const effectiveType of ['slow-2g', '2g', '3g']) assert.equal(canPlayClips({ effectiveType }), false, effectiveType);
 });
 
-test('show creates one muted, inline, looping clip under the effects canvas and plays it', () => {
+test('show creates one muted, inline, looping clip under the channel logo and plays it', () => {
     const { screen, made, clips } = setup();
     clips.show('sport');
     assert.equal(made.length, 1);
@@ -86,7 +86,7 @@ test('show creates one muted, inline, looping clip under the effects canvas and 
     assert.equal(video.attributes.playsinline, '');
     assert.equal(video.attributes.muted, '');
     assert.equal(video.className, 'tv__video');
-    assert.equal(screen.children.indexOf(video), screen.children.indexOf(screen.fx) - 1);
+    assert.equal(screen.children.indexOf(video), screen.children.indexOf(screen.logo) - 1);
     assert.equal(video.plays, 1);
 });
 

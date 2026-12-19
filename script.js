@@ -2,14 +2,15 @@
 import { buildWhatsAppUrl, TRIAL_MESSAGE } from './js/whatsapp.js';
 import { addOriginToHref, originCode, withOrigin } from './js/origin.js';
 import { createMeasurement } from './js/measure.js';
-import { initHeroTv } from './js/hero-tv.js';
+// Versioned: for up to 4 hours a browser may still hold the earlier copy, which needs a file that is gone.
+import { initHeroTv } from './js/hero-tv.js?v=refacere-2';
 import { initSiteChrome } from './js/site-chrome.js';
 import { initPricing } from './js/pricing-ui.js';
 import { initTabs, showDevice } from './js/tabs.js';
 import { initReveal } from './js/reveal.js';
 import { countUp } from './js/count-up.js';
 import { initPointerFx } from './js/pointer-fx.js';
-import { materialise } from './js/materialise.js';
+import { lightUp } from './js/photo-light.js';
 
 // Each part starts on its own: if one fails (an old browser, say), the others still work.
 const run = (name, init) => {
@@ -56,12 +57,12 @@ run('install tabs', () => {
     initTabs(guide, { onSelect: tab => showDevice(stage, tab.dataset.device) });
 });
 run('reveal', () => initReveal(document, {
-    // The first time a card appears, its big numbers count up and its photo builds up from pixels.
+    // The first time a card appears, its big numbers count up and its photo lights up.
     onReveal: element => {
         element.querySelectorAll?.('[data-count]').forEach(number => {
             countUp(number, { to: Number(number.dataset.count), suffix: '+' });
         });
-        element.querySelectorAll?.('[data-materialise]').forEach(photo => materialise(photo));
+        element.querySelectorAll?.('[data-photo-light]').forEach(photo => lightUp(photo));
     }
 }));
 run('pointer', () => initPointerFx(document));
