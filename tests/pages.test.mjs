@@ -15,10 +15,10 @@ test('internal folders are kept off the public site', () => {
 test('the privacy page matches what the site does now', () => {
     const page = read('politica-de-confidentialitate.html');
     const text = page.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
-    for (const gone of [/EmailJS/i, /newsletter/i, /Google Fonts/i, /formular/i, /fonts\.googleapis/, /nu folosește cookie-uri de urmărire/, /nu le dăm altcuiva/]) {
+    for (const gone of [/EmailJS/i, /newsletter/i, /Google Fonts/i, /formular/i, /fonts\.googleapis/, /nu folosește cookie-uri de urmărire/, /nu le dăm altcuiva/, /GitHub/i]) {
         assert.doesNotMatch(page, gone);
     }
-    for (const present of ['WhatsApp', 'Messenger', 'Cloudflare', 'pixelmagixtv@gmail.com', 'Ultima actualizare: 14 noiembrie 2026']) {
+    for (const present of ['WhatsApp', 'Messenger', 'găzduit de Cloudflare', 'pixelmagixtv@gmail.com', 'Ultima actualizare: 19 decembrie 2026']) {
         assert.ok(text.includes(present), present);
     }
     assert.match(page, /<link rel="stylesheet" href="style\.css[^"]*">/);
@@ -80,14 +80,14 @@ test('no page explains who pays in pounds and who in euros', () => {
 });
 
 test('a wrong address gets the site\'s own page, and it works from any folder depth', () => {
-    assert.ok(existsSync(new URL('../404.html', import.meta.url)), '404.html exists (GitHub Pages serves it for every missing address)');
+    assert.ok(existsSync(new URL('../404.html', import.meta.url)), '404.html exists (it is sent for every missing address)');
     const page = read('404.html');
     assert.match(page, /<html lang="ro">/);
     assert.equal((page.match(/<h1\b/g) || []).length, 1);
     // Not a page for search results, and no code: it has to work under the same policy as the others.
     assert.match(page, /<meta name="robots" content="noindex">/);
     assert.doesNotMatch(page, /rel="canonical"|<script/i);
-    // GitHub Pages serves this file at the wrong address itself (/a/b/c), where "style.css" would mean
+    // This file is sent at the wrong address itself (/a/b/c), where "style.css" would mean
     // /a/b/style.css. So everything the page loads or links to starts at the root, and exists.
     const addresses = [
         ...[...page.matchAll(/\s(?:href|src)="([^"]+)"/g)].map(match => match[1]),
